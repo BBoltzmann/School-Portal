@@ -51,11 +51,17 @@ jobs:
       - name: Apply migrations to disposable database
         env:
           SCHOOL_PLATFORM_DESIGN_CONNECTION: "Host=127.0.0.1;Port=5433;Database=schoolplatform;Username=schoolplatform;Password=schoolplatform_dev_password"
-        run: >-
-          /tmp/school-tools/dotnet-ef database update
-          --project backend/src/SchoolPlatform.Infrastructure
-          --startup-project backend/src/SchoolPlatform.Api
-          -c Release
+        run: |
+          OUTPUT=$(/tmp/school-tools/dotnet-ef database update \
+            --project backend/src/SchoolPlatform.Infrastructure \
+            --startup-project backend/src/SchoolPlatform.Api \
+            -c Release --verbose 2>&1)
+          STATUS=$?
+          echo "$OUTPUT"
+          if [ $STATUS -ne 0 ]; then
+            echo "$OUTPUT" | tail -50 | sed 's/^/::error::migration step: /'
+            exit 1
+          fi
 
       - name: Show migration history
         run: |
