@@ -22,3 +22,7 @@ test("one table per class retains all entries including duplicates in lesson ord
   assert.match(html, /Timetable for JSS 1/);
   assert.match(html, /Monday/);
 });
+test("teacher timetable view uses the grouped tables", () => {
+  const view = readFileSync(new URL("../src/components/teacher/teacher-portal-view.tsx", import.meta.url), "utf8");
+  assert.match(view, /<ClassTimetables lessons=\{data.timetable\} \/>/);
+});
