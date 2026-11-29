@@ -4,7 +4,7 @@ These are proposed commands, not a report of successful backend verification. **
 
 ## Prerequisites and database
 
-Install .NET SDK 10, Node 24 (`frontend/web/.nvmrc`), Docker Desktop with Compose, Git, curl and Python 3. Verify `dotnet --list-sdks`, `node --version`, `docker version` and that `https://api.nuget.org/v3/index.json` is reachable from your Mac. Run the following from the root of the checkout created from the Git bundle. Make sure port 5433 and the container name below are unused. This creates a **new disposable container**; do not point these commands at another database.
+Install .NET SDK 10, Node 24 (`frontend/web/.nvmrc`), Docker Desktop with Compose, Git, curl and Python 3. Verify `dotnet --list-sdks`, `node --version`, `docker version` and that `https://api.nuget.org/v3/index.json` is reachable from your Mac. Run the following from the root of the checkout of the delivered GitHub branch. Make sure port 5433 and the container name below are unused. This creates a **new disposable container**; do not point these commands at another database.
 
 ```sh
 docker run -d --rm --name school-baseline-postgres \

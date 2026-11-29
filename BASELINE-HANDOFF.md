@@ -1,12 +1,12 @@
 # Development-copy handoff — incomplete
 
-This is not yet a working, fully verified baseline. Do not deploy it or connect it to a production database. The source was `BBoltzmann/school-platform`, default branch `master`, commit `84854ebf7509cb91cfa738246441c9b16b767e92`. The destination's original README was preserved.
+This is not yet a fully verified application. Do not deploy it or connect it to a production database. The source was `BBoltzmann/school-platform`, default branch `master`, commit `84854ebf7509cb91cfa738246441c9b16b767e92`. The destination's original README was preserved.
 
 ## Import and safety
 
-Import commit `8f37ef501ced4d6dbfdfbba25e6abc490bb4ee66` contains the source application and tests without its checked-in macOS `.dotnet` SDK or its SDK-specific `dotnet10` wrapper. The SDK is a generated toolchain, not application code; use an independently installed .NET 10 SDK. Real email addresses and the production backend URL found in source documentation, tests and the recovery form were replaced by fictional values. Original school branding and the reserved tenant slug remain part of the application behavior. No database backup or school-record files were found by the file-type review, but the scan is not a guarantee that all sensitive information has been found. Review before publishing. Historical source documentation describes deployment and is not an instruction to deploy this copy.
+The recovered baseline commit `7793d551fbdac6c552804894591acc56cac5ad4e` contains the source application and tests without its checked-in macOS `.dotnet` SDK or its SDK-specific `dotnet10` wrapper. The SDK is a generated toolchain, not application code; use an independently installed .NET 10 SDK. Real email addresses and the production backend URL found in source documentation, tests and the recovery form were replaced by fictional values. Original school branding and the reserved tenant slug remain part of the application behavior. No database backup or school-record files were found by the file-type review, but the scan is not a guarantee that all sensitive information has been found. Review before publishing. Historical source documentation describes deployment and is not an instruction to deploy this copy.
 
-No deployment workflow was imported; the Vercel project visible to the agent was linked to the source repository, not this destination. GitHub denied access to destination webhook metadata, so possible external push-triggered deployments could not be ruled out. Nothing was pushed. No connected Vercel or Supabase resources were changed, and no existing database was accessed.
+No deployment workflow was imported. The separate destination Vercel project is linked to School-Portal with Production Branch main and Git deployment creation disabled. GitHub denied access to destination webhook metadata, so other external push-triggered deployments could not be ruled out. No connected Vercel or Supabase resources were changed, and no existing database was accessed.
 
 ## Repair
 
@@ -20,13 +20,13 @@ Six unescaped-apostrophe errors were corrected without changing the displayed te
 
 The remaining 16 lint errors are `react-hooks/set-state-in-effect` in academics/class-actions, academics/create-class-dialog, academics/level-actions, academics/subject-actions, assessments/assessment-workspace, fees/fees-overview, reports/parent-midterm-report, reports/student-report-preview, students/change-student-placement-dialog (two), students/create-student-dialog (two), students/edit-student-dialog, and timetable/timetable-mvp-panel (three). These include reset-on-open, selection synchronization and loading transitions; changing their timing or removing them without authenticated workflow tests risks changing business behavior, particularly in assessments. They remain release blockers, not suppressed warnings. The 10 warnings are nine `@next/next/no-img-element` and one `@next/next/no-location-assign-relative-destination`.
 
-A clean clone of the continuation bundle at `8bd10e08e0133e3f1a39ed84c5df8e524b473035` passed `npm ci`, `npm run build`, `npx tsc --noEmit`, and `npm test` (93 passed, none skipped). `npm run lint` failed with the 16 errors and 10 warnings listed above. These are frontend checks, not an authenticated smoke test.
+Before the workspace recovery, a clean clone of the then-available continuation bundle at historical commit `8bd10e08e0133e3f1a39ed84c5df8e524b473035` passed `npm ci`, `npm run build`, `npx tsc --noEmit`, and `npm test` (93 passed, none skipped). `npm run lint` failed with the 16 errors and 10 warnings listed above. These are frontend checks, not an authenticated smoke test.
 
 No full-stack preview was created. `dotnet restore backend/SchoolPlatform.sln` is the first unverified backend application step: the sandbox returns `dotnet: command not found`; direct access to NuGet also fails. See [Mac verification commands](docs/mac-baseline-verification.md) for isolated PostgreSQL, restore/build/test/migration/startup, fictional teacher creation, and browser checks. Neither Supabase nor Vercel resources were changed.
 
-## Earlier observed checks
+## Earlier observed checks (historical, unreachable commits)
 
-From a clean local clone of `64f292a0f1fb4ea4b2d6d83419753cc7e1ee35d5`, using Node 22.22.3 and npm 10.9.8:
+The earlier local Git objects and bundle are no longer available; these historical IDs cannot be checked out from the current branch. From an earlier clean local clone of `64f292a0f1fb4ea4b2d6d83419753cc7e1ee35d5`, using Node 22.22.3 and npm 10.9.8:
 
 - `cd frontend/web && npm ci --no-audit --no-fund`: passed.
 - `npm run build`: passed.
@@ -71,6 +71,6 @@ SCHOOL_PLATFORM_API_URL=http://127.0.0.1:5221 npm run dev
 
 The Development-only `POST /api/platform/bootstrap-school` endpoint accepts `schoolName`, `slug`, `campusName`, `adminEmail`, `adminFirstName`, `adminLastName`, and `adminPassword` and creates an administrator, not a staff account. Use fictional values and a local-only password meeting `PasswordPolicy`. Creating a teacher, active academic session and term, assignments, students and timetable is still necessary before the requested staff smoke tests can be performed. Email recovery and optional signup have further configuration in `docs/`; leave them disabled unless needed locally.
 
-## Deferred staff work
+## Staff corrections and current frontend checks
 
-None of the five requested improvements was implemented. Static inspection of `frontend/web/src/components/teacher/teacher-portal-view.tsx` shows separate My Classes and My Subjects dashboard sections, subject cards with no grade-editor links, and a flat timetable list. These are code observations, not authenticated behavior verification. The student selectors and JSS 1 eligibility issue were not verified with data; do not infer that either is fixed. Preserve the imported business rules while investigating them.
+All five requested changes are implemented after the recovered baseline; see [the reproduction and repair guide](docs/manual-staff-portal-repro.md) for commit IDs, fictional fixtures, and important runtime limitations. The old historical Git IDs mentioned above are not reachable in the current repository. On the corrected code, `npm test` passed 103/103, `npm run build` and `npx tsc --noEmit` passed; `npm run lint` still failed with 16 errors and 10 warnings. Backend restore and all authenticated workflows remain unverified. No full-stack preview is available.
