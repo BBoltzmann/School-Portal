@@ -1,0 +1,98 @@
+name: backend-verify
+
+# Isolated verification of the ASP.NET Core API on a disposable PostgreSQL 17
+# service container. It does not deploy anything and does not touch a hosted
+# database. Triggered manually or on push to the deployment branch only.
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - "arena/200074a6-school-portal"
+
+jobs:
+  verify:
+    name: Restore, build, test, migrate, serve
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: schoolplatform
+          POSTGRES_USER: schoolplatform
+          POSTGRES_PASSWORD: schoolplatform_dev_password
+        ports:
+          - 5433:5432
+        options: >-
+          --health-cmd "pg_isready -U schoolplatform -d schoolplatform"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+
+      - name: Restore backend
+        run: dotnet restore backend/SchoolPlatform.sln
+
+      - name: Build backend
+        run: dotnet build backend/SchoolPlatform.sln --no-restore -c Release
+
+      - name: Unit tests
+        run: dotnet test backend/tests/SchoolPlatform.UnitTests/SchoolPlatform.UnitTests.csproj --no-build -c Release
+
+      - name: Install EF Core tools
+        run: dotnet tool install --tool-path /tmp/school-tools dotnet-ef --version 10.0.11
+
+      - name: Apply migrations to disposable database
+        env:
+          SCHOOL_PLATFORM_DESIGN_CONNECTION: "Host=127.0.0.1;Port=5433;Database=schoolplatform;Username=schoolplatform;Password=schoolplatform_dev_password"
+        run: >-
+          /tmp/school-tools/dotnet-ef database update
+          --project backend/src/SchoolPlatform.Infrastructure
+          --startup-project backend/src/SchoolPlatform.Api
+          -c Release
+
+      - name: Show migration history
+        run: |
+          if command -v psql >/dev/null 2>&1; then
+            PGPASSWORD=schoolplatform_dev_password psql -h 127.0.0.1 -p 5433 -U schoolplatform -d schoolplatform \
+              -c 'select "MigrationId", "ProductVersion" from "__EFMigrationsHistory" order by "MigrationId";'
+          else
+            echo "psql client unavailable; the successful database update step already verifies migrations."
+          fi
+
+      - name: Integration tests (SQLite in-memory)
+        run: dotnet test backend/tests/SchoolPlatform.IntegrationTests/SchoolPlatform.IntegrationTests.csproj --no-build -c Release
+
+      - name: Integration tests (PostgreSQL)
+        env:
+          SCHOOL_AUTH_TEST_POSTGRES_CONNECTION: "Host=127.0.0.1;Port=5433;Database=postgres;Username=schoolplatform;Password=schoolplatform_dev_password"
+        run: >-
+          dotnet test backend/tests/SchoolPlatform.IntegrationTests/SchoolPlatform.IntegrationTests.csproj
+          --no-build -c Release
+          --filter "FullyQualifiedName~PostgresTimetableTests|FullyQualifiedName~PostgresRecoveryTests"
+
+      - name: Start API and check live responses
+        env:
+          ASPNETCORE_ENVIRONMENT: Development
+          ConnectionStrings__DefaultConnection: "Host=127.0.0.1;Port=5433;Database=schoolplatform;Username=schoolplatform;Password=schoolplatform_dev_password"
+          Jwt__Key: "ci-only-example-signing-key-at-least-32-characters"
+        run: |
+          dotnet run --project backend/src/SchoolPlatform.Api --no-launch-profile -c Release --urls http://127.0.0.1:5221 &
+          API_PID=$!
+          trap 'kill $API_PID 2>/dev/null || true' EXIT
+          for _ in $(seq 1 60); do
+            curl -fsS http://127.0.0.1:5221/ >/dev/null 2>&1 && break
+            sleep 1
+          done
+          echo "--- GET / ---"
+          curl -fsS http://127.0.0.1:5221/
+          echo
+          echo "--- GET /health ---"
+          curl -fsS http://127.0.0.1:5221/health
+          echo
