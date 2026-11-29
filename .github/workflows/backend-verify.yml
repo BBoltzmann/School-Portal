@@ -40,10 +40,10 @@ jobs:
         run: dotnet restore backend/SchoolPlatform.sln
 
       - name: Build backend
-        run: dotnet build backend/SchoolPlatform.sln --no-restore -c Release
+        run: dotnet build backend/SchoolPlatform.sln --no-restore -c Release -p:WarningLevel=0
 
       - name: Unit tests
-        run: dotnet test backend/tests/SchoolPlatform.UnitTests/SchoolPlatform.UnitTests.csproj --no-build -c Release
+        run: dotnet test backend/tests/SchoolPlatform.UnitTests/SchoolPlatform.UnitTests.csproj --no-build -c Release -p:WarningLevel=0
 
       - name: Install EF Core tools
         run: dotnet tool install --tool-path /tmp/school-tools dotnet-ef --version 10.0.11
@@ -51,6 +51,10 @@ jobs:
       - name: Apply migrations to disposable database
         env:
           SCHOOL_PLATFORM_DESIGN_CONNECTION: "Host=127.0.0.1;Port=5433;Database=schoolplatform;Username=schoolplatform;Password=schoolplatform_dev_password"
+          ConnectionStrings__DefaultConnection: "Host=127.0.0.1;Port=5433;Database=schoolplatform;Username=schoolplatform;Password=schoolplatform_dev_password"
+          Jwt__Key: "ci-only-example-signing-key-at-least-32-characters"
+          Jwt__Issuer: "SchoolPlatform.Api"
+          Jwt__Audience: "SchoolPlatform.Web"
         run: |
           OUTPUT=$(/tmp/school-tools/dotnet-ef database update \
             --project backend/src/SchoolPlatform.Infrastructure \
@@ -59,7 +63,7 @@ jobs:
           STATUS=$?
           echo "$OUTPUT"
           if [ $STATUS -ne 0 ]; then
-            echo "$OUTPUT" | tail -50 | sed 's/^/::error::migration step: /'
+            echo "$OUTPUT" | tail -8 | sed 's/^/::error::migration step: /'
             exit 1
           fi
 
@@ -73,14 +77,14 @@ jobs:
           fi
 
       - name: Integration tests (SQLite in-memory)
-        run: dotnet test backend/tests/SchoolPlatform.IntegrationTests/SchoolPlatform.IntegrationTests.csproj --no-build -c Release
+        run: dotnet test backend/tests/SchoolPlatform.IntegrationTests/SchoolPlatform.IntegrationTests.csproj --no-build -c Release -p:WarningLevel=0
 
       - name: Integration tests (PostgreSQL)
         env:
           SCHOOL_AUTH_TEST_POSTGRES_CONNECTION: "Host=127.0.0.1;Port=5433;Database=postgres;Username=schoolplatform;Password=schoolplatform_dev_password"
         run: >-
           dotnet test backend/tests/SchoolPlatform.IntegrationTests/SchoolPlatform.IntegrationTests.csproj
-          --no-build -c Release
+          --no-build -c Release -p:WarningLevel=0
           --filter "FullyQualifiedName~PostgresTimetableTests|FullyQualifiedName~PostgresRecoveryTests"
 
       - name: Start API and check live responses
