@@ -56,14 +56,14 @@ jobs:
           Jwt__Issuer: "SchoolPlatform.Api"
           Jwt__Audience: "SchoolPlatform.Web"
         run: |
+          STATUS=0
           OUTPUT=$(/tmp/school-tools/dotnet-ef database update \
             --project backend/src/SchoolPlatform.Infrastructure \
             --startup-project backend/src/SchoolPlatform.Api \
-            -c Release --verbose 2>&1)
-          STATUS=$?
+            -c Release --verbose 2>&1) || STATUS=$?
           echo "$OUTPUT"
-          if [ $STATUS -ne 0 ]; then
-            echo "$OUTPUT" | tail -8 | sed 's/^/::error::migration step: /'
+          if [ "$STATUS" -ne 0 ]; then
+            echo "$OUTPUT" | tail -10 | sed 's/^/::error::migration step: /'
             exit 1
           fi
 
