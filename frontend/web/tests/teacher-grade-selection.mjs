@@ -19,3 +19,10 @@ test("unassigned, incomplete and repeated query parameters never select a fallba
   assert.equal(resolve({ classGroupId: ["jss1", "jss2"], subjectId: "math" }, allowed, setup).kind, "invalid");
   assert.equal(resolve({}, allowed, setup).kind, "default");
 });
+test("subject cards pass both identifiers and the page passes the selected pair into the workspace", () => {
+  const view = readFileSync(new URL("../src/components/teacher/teacher-portal-view.tsx", import.meta.url), "utf8");
+  const page = readFileSync(new URL("../src/app/app/[tenantSlug]/(portal)/teacher/[section]/page.tsx", import.meta.url), "utf8");
+  assert.match(view, /new URLSearchParams\(\{ classGroupId: item.classGroupId, subjectId: item.subjectId \}\)/);
+  assert.match(page, /resolveTeacherAssessmentSelection\(await searchParams, assigned, setup\)/);
+  assert.match(page, /initialSelection=\{initialSelection\}/);
+});
