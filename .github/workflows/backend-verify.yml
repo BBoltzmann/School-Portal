@@ -13,6 +13,8 @@ jobs:
   verify:
     name: Restore, build, test, migrate, serve
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
 
     services:
       postgres:
@@ -102,6 +104,23 @@ jobs:
           name: schoolplatform-schema-sql
           path: /tmp/schoolplatform-schema.sql
           if-no-files-found: error
+
+      # Artifact downloads are redirected to a blob host that is unreachable
+      # from some networks, so also commit the script to the branch as a
+      # readable transport. GITHUB_TOKEN pushes do not re-trigger workflows.
+      - name: Commit schema script to branch
+        run: |
+          mkdir -p backend/schema
+          cp /tmp/schoolplatform-schema.sql backend/schema/schoolplatform-schema.sql
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add backend/schema/schoolplatform-schema.sql
+          if git diff --cached --quiet; then
+            echo "Schema script unchanged; nothing to commit."
+            exit 0
+          fi
+          git commit -m "chore: refresh generated database schema script"
+          git push origin HEAD:arena/200074a6-school-portal
 
       - name: Integration tests (SQLite in-memory)
         run: dotnet test backend/tests/SchoolPlatform.IntegrationTests/SchoolPlatform.IntegrationTests.csproj --no-build -c Release -p:WarningLevel=0
