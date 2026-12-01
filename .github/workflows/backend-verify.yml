@@ -76,6 +76,33 @@ jobs:
             echo "psql client unavailable; the successful database update step already verifies migrations."
           fi
 
+      - name: Generate idempotent schema script
+        env:
+          SCHOOL_PLATFORM_DESIGN_CONNECTION: "Host=127.0.0.1;Port=5433;Database=schoolplatform;Username=schoolplatform;Password=schoolplatform_dev_password"
+          ConnectionStrings__DefaultConnection: "Host=127.0.0.1;Port=5433;Database=schoolplatform;Username=schoolplatform;Password=schoolplatform_dev_password"
+          Jwt__Key: "ci-only-example-signing-key-at-least-32-characters"
+          Jwt__Issuer: "SchoolPlatform.Api"
+          Jwt__Audience: "SchoolPlatform.Web"
+        run: |
+          STATUS=0
+          OUTPUT=$(/tmp/school-tools/dotnet-ef migrations script --idempotent \
+            --project backend/src/SchoolPlatform.Infrastructure \
+            --startup-project backend/src/SchoolPlatform.Api \
+            --output /tmp/schoolplatform-schema.sql 2>&1) || STATUS=$?
+          echo "$OUTPUT"
+          if [ "$STATUS" -ne 0 ]; then
+            echo "$OUTPUT" | tail -10 | sed 's/^/::error::schema script: /'
+            exit 1
+          fi
+          wc -c /tmp/schoolplatform-schema.sql
+
+      - name: Upload schema script artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: schoolplatform-schema-sql
+          path: /tmp/schoolplatform-schema.sql
+          if-no-files-found: error
+
       - name: Integration tests (SQLite in-memory)
         run: dotnet test backend/tests/SchoolPlatform.IntegrationTests/SchoolPlatform.IntegrationTests.csproj --no-build -c Release -p:WarningLevel=0
 
