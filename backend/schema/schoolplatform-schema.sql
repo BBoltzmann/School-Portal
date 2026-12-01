@@ -1,4 +1,4 @@
-﻿CREATE TABLE IF NOT EXISTS "__EFMigrationsHistory" (
+CREATE TABLE IF NOT EXISTS "__EFMigrationsHistory" (
     "MigrationId" character varying(150) NOT NULL,
     "ProductVersion" character varying(32) NOT NULL,
     CONSTRAINT "PK___EFMigrationsHistory" PRIMARY KEY ("MigrationId")
@@ -2333,7 +2333,7 @@ END $EF$;
 DO $EF$
 BEGIN
     IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20260922100000_AddTimetableVersions') THEN
-    UPDATE generated_timetables SET "ActivatedAtUtc" = "GeneratedAtUtc" WHERE "ActivatedAtUtc" IS NULL
+    UPDATE generated_timetables SET "ActivatedAtUtc" = "GeneratedAtUtc" WHERE "ActivatedAtUtc" IS NULL;
     END IF;
 END $EF$;
 
