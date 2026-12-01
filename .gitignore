@@ -43,3 +43,6 @@ backups/
 
 # Local Git bundle exports
 /exports/*.bundle
+
+# Local-only credential store for the fictional seed (never commit)
+.local-secrets/
