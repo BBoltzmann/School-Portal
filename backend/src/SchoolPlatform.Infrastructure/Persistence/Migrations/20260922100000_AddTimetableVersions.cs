@@ -13,7 +13,7 @@ public partial class AddTimetableVersions : Migration
         migrationBuilder.AddColumn<bool>("IsActive", "generated_timetables", type: "boolean", nullable: false, defaultValue: true);
         migrationBuilder.AddColumn<DateTime>("ActivatedAtUtc", "generated_timetables", type: "timestamp with time zone", nullable: true);
         migrationBuilder.AddColumn<DateTime>("SupersededAtUtc", "generated_timetables", type: "timestamp with time zone", nullable: true);
-        migrationBuilder.Sql("UPDATE generated_timetables SET \"ActivatedAtUtc\" = \"GeneratedAtUtc\" WHERE \"ActivatedAtUtc\" IS NULL");
+        migrationBuilder.Sql("UPDATE generated_timetables SET \"ActivatedAtUtc\" = \"GeneratedAtUtc\" WHERE \"ActivatedAtUtc\" IS NULL;");
         migrationBuilder.DropIndex("IX_generated_timetables_TenantId_AcademicTermId", "generated_timetables");
         migrationBuilder.CreateIndex("IX_generated_timetables_active_scope", "generated_timetables", new[] { "TenantId", "AcademicSessionId", "AcademicTermId" }, unique: true, filter: "\"IsActive\" = true");
         migrationBuilder.CreateIndex("IX_generated_timetables_version_scope", "generated_timetables", new[] { "TenantId", "AcademicSessionId", "AcademicTermId", "VersionNumber" }, unique: true);
