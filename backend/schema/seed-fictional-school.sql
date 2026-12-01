@@ -1,11 +1,10 @@
 -- Fictional demo school seed: "Lumen Heights Academy" (slug: lumen-heights).
 -- Idempotent: every insert is ON CONFLICT ("Id") DO NOTHING, scoped to fixed
 -- UUIDs, so the script can run repeatedly without creating duplicates.
--- Password hashes are ASP.NET Identity V3 (PBKDF2-HMAC-SHA256, 100k iterations)
--- matching PasswordHasher<User> as registered in Program.cs.
--- The plaintext counterpart lives only in .local-secrets/staff-credentials.txt
--- (git-ignored) and can be rotated with POST /api/platform/set-initial-password
--- or the password-reset flow.
+-- Fictional users are created without passwords. Initialize each account using
+-- the app's operator password-reset tool from a trusted host; see
+-- docs/operator-password-reset.md. ON CONFLICT preserves existing credentials.
+-- Never expose the unauthenticated Development-only initial-password endpoint.
 
 -- ---------------------------------------------------------------------------
 -- Tenant, campus, academic structure
@@ -103,15 +102,15 @@ ON CONFLICT ("Id") DO NOTHING;
 -- Users, roles, permissions (mirrors SchoolBootstrapService + link-user flow)
 -- ---------------------------------------------------------------------------
 INSERT INTO users ("Id", "Email", "FirstName", "LastName", "IsActive", "CreatedAtUtc", "UpdatedAtUtc", "PasswordHash", "SecurityStamp")
-VALUES ('a1000000-0000-4000-8000-000000000040', 'adaeze.nwosu@lumenheights.example', 'Adaeze', 'Nwosu', TRUE, now(), now(), 'AQABhqAAAAAQAAAAIKGhoaGhoaGhoaGhoaGhoaE3P7oCg95BA/vPvgzqW28CS7yf4qvVtWmGx7fAdZoBbA==', 'seed-stamp-admin')
+VALUES ('a1000000-0000-4000-8000-000000000040', 'adaeze.nwosu@lumenheights.example', 'Adaeze', 'Nwosu', TRUE, now(), now(), NULL, 'seed-stamp-admin')
 ON CONFLICT ("Id") DO NOTHING;
 
 INSERT INTO users ("Id", "Email", "FirstName", "LastName", "IsActive", "CreatedAtUtc", "UpdatedAtUtc", "PasswordHash", "SecurityStamp")
-VALUES ('a1000000-0000-4000-8000-000000000041', 'amara.okonkwo@lumenheights.example', 'Amara', 'Okonkwo', TRUE, now(), now(), 'AQABhqAAAAAQAAAAILKysrKysrKysrKysrKysrJKyrG2/lBpYzdFKjyjjTwBEM+KouXiMydremMd2FbIDA==', 'seed-stamp-amara')
+VALUES ('a1000000-0000-4000-8000-000000000041', 'amara.okonkwo@lumenheights.example', 'Amara', 'Okonkwo', TRUE, now(), now(), NULL, 'seed-stamp-amara')
 ON CONFLICT ("Id") DO NOTHING;
 
 INSERT INTO users ("Id", "Email", "FirstName", "LastName", "IsActive", "CreatedAtUtc", "UpdatedAtUtc", "PasswordHash", "SecurityStamp")
-VALUES ('a1000000-0000-4000-8000-000000000042', 'daniel.osei@lumenheights.example', 'Daniel', 'Osei', TRUE, now(), now(), 'AQABhqAAAAAQAAAAIMPDw8PDw8PDw8PDw8PDw8PnQYo2HO7dlHxMZTnZhhCQqnaePRnrRDJyzgDZewCpwQ==', 'seed-stamp-daniel')
+VALUES ('a1000000-0000-4000-8000-000000000042', 'daniel.osei@lumenheights.example', 'Daniel', 'Osei', TRUE, now(), now(), NULL, 'seed-stamp-daniel')
 ON CONFLICT ("Id") DO NOTHING;
 
 INSERT INTO tenant_memberships ("Id", "UserId", "IsActive", "CreatedAtUtc", "UpdatedAtUtc", "TenantId")
