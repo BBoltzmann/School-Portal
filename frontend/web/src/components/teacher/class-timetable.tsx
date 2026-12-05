@@ -9,8 +9,9 @@ export function dayName(day: string | number) {
   return index < 0 ? day : days[index];
 }
 
-export function groupLessonsByClass(lessons: Lesson[]) {
+export function groupLessonsByClass(lessons: Lesson[], classes: Pick<TeacherPortal["classes"][number], "id" | "name">[] = []) {
   const groups = new Map<string, { id: string; name: string; lessons: { lesson: Lesson; index: number }[] }>();
+  for (const item of classes) groups.set(item.id, { id: item.id, name: item.name, lessons: [] });
   lessons.forEach((lesson, index) => {
     const group = groups.get(lesson.classGroupId) ?? { id: lesson.classGroupId, name: lesson.className, lessons: [] };
     group.lessons.push({ lesson, index });
@@ -27,16 +28,16 @@ export function groupLessonsByClass(lessons: Lesson[]) {
   }));
 }
 
-export function ClassTimetables({ lessons }: { lessons: Lesson[] }) {
-  return <div className="mt-4 space-y-6">{groupLessonsByClass(lessons).map(group => <div key={group.id}>
+export function ClassTimetables({ lessons, classes = [] }: { lessons: Lesson[]; classes?: Pick<TeacherPortal["classes"][number], "id" | "name">[] }) {
+  return <div className="mt-4 space-y-6">{groupLessonsByClass(lessons, classes).map(group => <div key={group.id}>
     <h3 className="mb-2 font-medium">{group.name}</h3>
-    <div className="overflow-x-auto"><table className="w-full text-left text-sm">
+    {group.lessons.length === 0 ? <p className="text-sm text-muted-foreground">No lessons scheduled for you in this class for the current term.</p> : <div className="overflow-x-auto"><table className="w-full text-left text-sm">
       <caption className="sr-only">Timetable for {group.name}</caption>
       <thead><tr><th className="p-2">Day</th><th className="p-2">Period</th><th className="p-2">Time</th><th className="p-2">Subject</th></tr></thead>
       <tbody>{group.lessons.map(({ lesson, index }) => <tr key={index} className="border-t">
         <td className="p-2">{dayName(lesson.dayOfWeek)}</td><td className="p-2">{lesson.periodNumber}</td>
         <td className="p-2">{lesson.startTime}–{lesson.endTime}</td><td className="p-2">{lesson.subjectName}</td>
       </tr>)}</tbody>
-    </table></div>
+    </table></div>}
   </div>)}</div>;
 }

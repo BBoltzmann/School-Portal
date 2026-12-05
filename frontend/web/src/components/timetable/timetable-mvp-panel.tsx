@@ -26,6 +26,7 @@ import type {
   TimetableReadiness,
   TimetableSettings,
   TimetableTermOption,
+  TimetableClassOption,
 } from "@/types/timetable";
 
 type ViewMode =
@@ -33,15 +34,27 @@ type ViewMode =
   | "teacher"
   | "master";
 
+// Preserve classes with existing lessons even if they have since been retired,
+// while including every active class before it has any scheduled lessons.
+export function timetableClassOptions(schoolClasses: TimetableClassOption[], entries: GeneratedTimetableEntry[]) {
+  const classes = new Map(schoolClasses.map(item => [item.id, `${item.academicLevelName} — ${item.name}`]));
+  for (const entry of entries) {
+    if (!classes.has(entry.classGroupId)) classes.set(entry.classGroupId, `${entry.academicLevelName} — ${entry.classGroupName} (not in active classes)`);
+  }
+  return [...classes].map(([id, name]) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }) || a.id.localeCompare(b.id));
+}
+
 export function TimetableMvpPanel({
   readiness,
   terms,
   settings,
+  schoolClasses,
   schoolName,
 }: {
   readiness: TimetableReadiness;
   terms: TimetableTermOption[];
   settings: TimetableSettings | null;
+  schoolClasses: TimetableClassOption[];
   schoolName: string;
 }) {
   const [
@@ -61,7 +74,8 @@ export function TimetableMvpPanel({
   const [
     loadingExisting,
     setLoadingExisting,
-  ] = useState(false);
+  ] = useState(Boolean(terms[0]?.id));
+  const [loadFailed, setLoadFailed] = useState(false);
 
   const [
     generating,
@@ -92,15 +106,13 @@ export function TimetableMvpPanel({
   const selectedTermName = terms.find(term => term.id === selectedTermId)?.name ?? "";
 
   useEffect(() => {
-    if (!selectedTermId) {
-      setTimetable(null);
-      return;
-    }
+    if (!selectedTermId) return;
 
     let cancelled = false;
 
     async function load() {
       setLoadingExisting(true);
+      setLoadFailed(false);
       setGenerationError(null);
 
       try {
@@ -136,6 +148,7 @@ export function TimetableMvpPanel({
         }
       } catch (exception) {
         if (!cancelled) {
+          setLoadFailed(true);
           setGenerationError(
             exception instanceof Error
               ? exception.message
@@ -156,41 +169,12 @@ export function TimetableMvpPanel({
     };
   }, [selectedTermId]);
 
-  const classes =
-    useMemo(() => {
-      if (!timetable) {
-        return [];
-      }
-
-      const map =
-        new Map<
-          string,
-          string
-        >();
-
-      for (
-        const entry
-        of timetable.entries
-      ) {
-        map.set(
-          entry.classGroupId,
-          `${entry.academicLevelName} — ${entry.classGroupName}`
-        );
-      }
-
-      return Array.from(
-        map.entries()
-      )
-        .map(([id, name]) => ({
-          id,
-          name,
-        }))
-        .sort((a, b) =>
-          a.name.localeCompare(
-            b.name
-          )
-        );
-    }, [timetable]);
+  const classes = useMemo(
+    () => timetableClassOptions(schoolClasses, timetable?.entries ?? []),
+    [schoolClasses, timetable]
+  );
+  const activeClassId = classes.some(item => item.id === selectedClassId)
+    ? selectedClassId : classes[0]?.id ?? "";
 
   const teachers =
     useMemo(() => {
@@ -228,17 +212,8 @@ export function TimetableMvpPanel({
         );
     }, [timetable]);
 
-  useEffect(() => {
-    setSelectedClassId(
-      classes[0]?.id ?? ""
-    );
-  }, [classes]);
-
-  useEffect(() => {
-    setSelectedTeacherId(
-      teachers[0]?.id ?? ""
-    );
-  }, [teachers]);
+  const activeTeacherId = teachers.some(item => item.id === selectedTeacherId)
+    ? selectedTeacherId : teachers[0]?.id ?? "";
 
   async function generate() {
     if (!selectedTermId) {
@@ -249,6 +224,7 @@ export function TimetableMvpPanel({
       return;
     }
 
+    if (timetable && !window.confirm("Generate a new timetable for all classes in this term? This replaces the active schedule with a new version.")) return;
     setGenerating(true);
     setGenerationError(null);
 
@@ -307,10 +283,10 @@ export function TimetableMvpPanel({
   }
 
   async function regenerateClass() {
-    if (!selectedTermId || !selectedClassId || !window.confirm("Regenerate this class? Other classes will remain fixed and teacher conflicts will still be enforced.")) return;
+    if (!selectedTermId || !activeClassId || !window.confirm("Generate or regenerate this class? Other classes will remain fixed and teacher conflicts will still be enforced.")) return;
     setGenerating(true); setGenerationError(null);
     try {
-      const response = await fetch(`/api/timetable/classes/${selectedClassId}/generate`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ academicTermId: selectedTermId }) });
+      const response = await fetch(`/api/timetable/classes/${activeClassId}/generate`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ academicTermId: selectedTermId }) });
       const result = await response.json();
       if (!response.ok) throw new Error(result.error ?? "Unable to regenerate this class.");
       setTimetable(result);
@@ -444,11 +420,15 @@ export function TimetableMvpPanel({
               value={
                 selectedTermId
               }
-              onChange={(event) =>
-                setSelectedTermId(
-                  event.target.value
-                )
-              }
+              onChange={(event) => {
+                setTimetable(null);
+                setHistory([]);
+                setGenerationError(null);
+                setLoadFailed(false);
+                setLoadingExisting(Boolean(event.target.value));
+                setSelectedTermId(event.target.value);
+              }}
+              disabled={generating || resetting}
               className="h-10 w-full rounded-md border bg-background px-3 text-sm lg:max-w-md"
             >
               {terms.length === 0 ? (
@@ -472,7 +452,7 @@ export function TimetableMvpPanel({
             type="button"
             onClick={generate}
             disabled={
-              generating ||
+              generating || resetting || loadingExisting || loadFailed ||
               !readiness.canGenerate ||
               !selectedTermId
             }
@@ -490,8 +470,8 @@ export function TimetableMvpPanel({
               ? "Regenerate Timetable"
               : "Generate Timetable"}
           </Button>
-          {timetable && <Button type="button" variant="outline" onClick={() => void resetGenerated()} disabled={resetting || generating}>{resetting ? "Resetting…" : "Reset Generated Timetable"}</Button>}
-          {timetable && viewMode === "class" && selectedClassId && <Button type="button" variant="outline" onClick={() => void regenerateClass()} disabled={generating || resetting}>Regenerate This Class</Button>}
+          {timetable && <Button type="button" variant="outline" onClick={() => void resetGenerated()} disabled={resetting || generating || loadingExisting || loadFailed}>{resetting ? "Resetting…" : "Reset Generated Timetable"}</Button>}
+          {timetable && viewMode === "class" && activeClassId && <Button type="button" variant="outline" onClick={() => void regenerateClass()} disabled={generating || resetting || loadingExisting || loadFailed || !readiness.canGenerate}>Generate / Regenerate This Class</Button>}
         </div>
 
         {generationError && (
@@ -504,6 +484,8 @@ export function TimetableMvpPanel({
           <div className="flex items-center justify-center border-t py-12">
             <LoaderCircle className="h-6 w-6 animate-spin text-muted-foreground" />
           </div>
+        ) : loadFailed ? (
+          <p className="border-t py-8 text-sm text-muted-foreground">The timetable could not be loaded. Reload the page or select another term before making changes.</p>
         ) : timetable ? (
           <GeneratedTimetableViewer
             timetable={timetable}
@@ -515,13 +497,13 @@ export function TimetableMvpPanel({
             classes={classes}
             teachers={teachers}
             selectedClassId={
-              selectedClassId
+              activeClassId
             }
             setSelectedClassId={
               setSelectedClassId
             }
             selectedTeacherId={
-              selectedTeacherId
+              activeTeacherId
             }
             setSelectedTeacherId={
               setSelectedTeacherId
@@ -544,6 +526,7 @@ export function TimetableMvpPanel({
               pass, generate the term
               timetable here.
             </p>
+            {classes.length > 0 && <div className="mx-auto mt-5 max-w-lg text-left"><p className="text-sm font-medium">Classes awaiting a timetable</p><ul className="mt-2 grid gap-2 sm:grid-cols-2">{classes.map(item => <li key={item.id} className="rounded-md border px-3 py-2 text-sm">{item.name}</li>)}</ul></div>}
           </div>
         )}
       </div>
@@ -638,6 +621,7 @@ function GeneratedTimetableViewer({
     groupByDay(
       visibleEntries
     );
+  const classHasLessons = timetable.entries.some(entry => entry.classGroupId === selectedClassId);
 
   return (
     <div className="space-y-5 border-t pt-6">
@@ -695,13 +679,13 @@ function GeneratedTimetableViewer({
       </div>
 
       <div className="flex flex-wrap gap-2">
-        <Button type="button" variant="outline" onClick={() => exportTimetable("master", timetable, settings, sessionName, termName, undefined, undefined, schoolName)}>Download Master PDF</Button>
-        <Button type="button" variant="outline" onClick={() => printTimetable("Master School Timetable", timetableLines(timetable, settings, sessionName, termName, "master", undefined, undefined, schoolName))}>Print Master Timetable</Button>
-        {viewMode === "class" && selectedClassId && <><Button type="button" variant="outline" onClick={() => exportTimetable("class", timetable, settings, sessionName, termName, selectedClassId, undefined, schoolName)}>Download Class PDF</Button><Button type="button" variant="outline" onClick={() => printTimetable("Class Timetable", timetableLines(timetable, settings, sessionName, termName, "class", selectedClassId, schoolName))}>Print Class</Button></>}
+        <Button type="button" variant="outline" onClick={() => exportTimetable("master", timetable, settings, sessionName, termName, undefined, undefined, schoolName, classes)}>Download Master PDF</Button>
+        <Button type="button" variant="outline" onClick={() => printTimetable("Master School Timetable", timetableLines(timetable, settings, sessionName, termName, "master", undefined, undefined, schoolName, classes))}>Print Master Timetable</Button>
+        {viewMode === "class" && selectedClassId && classHasLessons && <><Button type="button" variant="outline" onClick={() => exportTimetable("class", timetable, settings, sessionName, termName, selectedClassId, undefined, schoolName)}>Download Class PDF</Button><Button type="button" variant="outline" onClick={() => printTimetable("Class Timetable", timetableLines(timetable, settings, sessionName, termName, "class", selectedClassId, undefined, schoolName))}>Print Class</Button></>}
         {viewMode === "teacher" && selectedTeacherId && <><Button type="button" variant="outline" onClick={() => exportTimetable("teacher", timetable, settings, sessionName, termName, undefined, selectedTeacherId, schoolName)}>Download Teacher PDF</Button><Button type="button" variant="outline" onClick={() => printTimetable("Teacher Timetable", timetableLines(timetable, settings, sessionName, termName, "teacher", undefined, selectedTeacherId, schoolName))}>Print Teacher</Button></>}
       </div>
 
-      {viewMode === "master" ? <MasterTimetable timetable={timetable} settings={settings} /> : viewMode === "class" ? (
+      {viewMode === "master" ? <MasterTimetable timetable={timetable} settings={settings} classes={classes} /> : viewMode === "class" ? (
         <div className="space-y-2">
           <label className="text-sm font-medium">
             Class
@@ -761,7 +745,8 @@ function GeneratedTimetableViewer({
         </div>
       )}
 
-      <div className="grid gap-4 xl:grid-cols-2">
+      {viewMode === "class" && !classHasLessons && <p role="status" className="rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800">No lessons have been scheduled for this class in the selected term. Configure its weekly subject requirements and teacher coverage before generating a timetable.</p>}
+      {(viewMode !== "master" && (viewMode !== "class" || classHasLessons)) && <div className="grid gap-4 xl:grid-cols-2">
         {grouped.map(
           ({
             day,
@@ -866,48 +851,87 @@ function GeneratedTimetableViewer({
             );
           }
         )}
-      </div>
+      </div>}
     </div>
   );
 }
 
-function MasterTimetable({ timetable, settings }: { timetable: GeneratedTimetable; settings: TimetableSettings | null }) {
-  const classes = Array.from(new Map(timetable.entries.map(entry => [entry.classGroupId, `${entry.academicLevelName} — ${entry.classGroupName}`])).entries()).sort((a, b) => a[1].localeCompare(b[1]));
-  return <div className="space-y-4">{["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"].map(day => {
-    const columns = periodColumns(settings, day);
+type TimetableColumn = { key: string; start: string; end: string; label: string; blockName?: string };
+
+function MasterTimetable({ timetable, settings, classes }: { timetable: GeneratedTimetable; settings: TimetableSettings | null; classes: { id: string; name: string }[] }) {
+  return <div className="space-y-4">{["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"].map(day => {
     const entries = timetable.entries.filter(entry => dayName(entry.dayOfWeek) === day);
-    if (entries.length === 0 && columns.length === 0) return null;
-    return <section key={day} className="overflow-x-auto rounded-lg border"><h4 className="border-b bg-muted/40 px-4 py-3 font-semibold">{day}</h4><table className="w-full min-w-[900px] table-fixed text-left text-xs"><thead><tr className="border-b"><th className="w-40 px-2 py-2">Class</th>{columns.map(column => <th key={column.period} className="px-2 py-2">{column.label}</th>)}</tr></thead><tbody>{classes.map(([classId, className]) => <tr key={classId} className="border-b last:border-0"><td className="px-2 py-3 font-medium">{className}</td>{columns.map(column => { const block = getBlocksForDay(settings, day).find(item => item.startTime.slice(0, 5) <= column.start && item.endTime.slice(0, 5) > column.start); const entry = groupEntries(entries.filter(item => item.classGroupId === classId && item.periodNumber === column.period))[0]; return <td key={column.period} className={`border-l px-2 py-3 align-top ${block ? "bg-amber-50 font-medium text-amber-800" : ""}`}>{block ? block.name : entry ? <><div className="font-semibold">{entry.parallelDisplayName || entry.subjectName}</div>{entry.parallelMembers && <div className="mt-1 text-[10px] text-muted-foreground">{entry.parallelMembers.map(member => `${member.subjectName} — ${member.staffName}`).join("; ")}</div>}</> : "—"}</td>; })}</tr>)}</tbody></table></section>;
+    const columns = periodColumns(settings, day, entries);
+    if (columns.length === 0) return null;
+    return <section key={day} className="overflow-x-auto rounded-lg border">
+      <h4 className="border-b bg-muted/40 px-4 py-3 font-semibold">{day}</h4>
+      <table className="w-full min-w-[900px] table-fixed text-left text-xs">
+        <thead><tr className="border-b"><th className="w-40 px-2 py-2">Class</th>{columns.map(column => <th key={column.key} className="px-2 py-2">{column.label}</th>)}</tr></thead>
+        <tbody>{classes.map(({ id, name }) => <tr key={id} className="border-b last:border-0">
+          <td className="px-2 py-3 font-medium">{name}{!timetable.entries.some(item => item.classGroupId === id) && <span className="mt-1 block text-[10px] font-normal text-muted-foreground">No lessons scheduled</span>}</td>
+          {columns.map(column => {
+            const lessons = column.blockName ? [] : groupEntries(entries.filter(item => item.classGroupId === id && item.startTime.slice(0, 5) === column.start && item.endTime.slice(0, 5) === column.end));
+            return <td key={column.key} className={`border-l px-2 py-3 align-top ${column.blockName ? "bg-amber-50 font-medium text-amber-800" : ""}`}>
+              {column.blockName ?? (lessons.length ? lessons.map(lesson => <div key={lesson.id}><div className="font-semibold">{lesson.parallelDisplayName || lesson.subjectName}</div>{lesson.parallelMembers && <div className="mt-1 text-[10px] text-muted-foreground">{lesson.parallelMembers.map(member => `${member.subjectName} — ${member.staffName}`).join("; ")}</div>}</div>) : "—")}
+            </td>;
+          })}
+        </tr>)}</tbody>
+      </table>
+    </section>;
   })}</div>;
 }
 
-function periodColumns(settings: TimetableSettings | null, day: string) {
+// Mirror the generator's segment-by-segment period numbering around breaks.
+// Include saved lesson times even when settings later change, so no lesson is hidden.
+export function periodColumns(settings: TimetableSettings | null, day: string, entries: GeneratedTimetableEntry[] = []): TimetableColumn[] {
   const configured = settings?.days.find(item => dayName(item.dayOfWeek) === day);
   const duration = settings?.periodDurationMinutes ?? 0;
-  if (!configured || duration <= 0) return [];
-  const start = configured.startTime.slice(0, 5).split(":").map(Number);
-  const end = configured.endTime.slice(0, 5).split(":").map(Number);
-  const startMinutes = start[0] * 60 + start[1];
-  const endMinutes = end[0] * 60 + end[1];
-  return Array.from({ length: Math.max(0, Math.floor((endMinutes - startMinutes) / duration)) }, (_, index) => {
-    const from = startMinutes + index * duration;
-    const to = from + duration;
-    const clock = (minutes: number) => `${String(Math.floor(minutes / 60)).padStart(2, "0")}:${String(minutes % 60).padStart(2, "0")}`;
-    return { period: index + 1, start: clock(from), label: `${clock(from)}–${clock(to)}` };
-  });
+  const columns: TimetableColumn[] = [];
+  const minutes = (time: string) => { const [hours, mins] = time.slice(0, 5).split(":").map(Number); return hours * 60 + mins; };
+  const clock = (value: number) => `${String(Math.floor(value / 60)).padStart(2, "0")}:${String(value % 60).padStart(2, "0")}`;
+  const addSlot = (start: string, end: string, label: string) => {
+    if (!columns.some(column => !column.blockName && column.start === start && column.end === end)) columns.push({ key: `slot-${start}-${end}`, start, end, label });
+  };
+  if (configured && duration > 0) {
+    let cursor = minutes(configured.startTime);
+    let period = 1;
+    const addSegment = (end: number) => {
+      while (cursor + duration <= end) {
+        const start = clock(cursor), finish = clock(cursor + duration);
+        addSlot(start, finish, `P${period} · ${start}–${finish}`);
+        period++; cursor += duration;
+      }
+    };
+    for (const block of [...configured.nonTeachingBlocks].sort((a, b) => a.startTime.localeCompare(b.startTime))) {
+      addSegment(minutes(block.startTime));
+      const start = block.startTime.slice(0, 5), end = block.endTime.slice(0, 5);
+      columns.push({ key: `block-${block.id}`, start, end, label: `${start}–${end}`, blockName: block.name });
+      cursor = minutes(block.endTime);
+    }
+    addSegment(minutes(configured.endTime));
+  }
+  for (const entry of entries) {
+    const start = entry.startTime.slice(0, 5), end = entry.endTime.slice(0, 5);
+    addSlot(start, end, `Saved · ${start}–${end}`);
+  }
+  return columns.sort((a, b) => a.start.localeCompare(b.start) || a.end.localeCompare(b.end) || a.key.localeCompare(b.key));
 }
 
-function timetableLines(timetable: GeneratedTimetable, settings: TimetableSettings | null, sessionName: string, termName: string, mode: "master" | "class" | "teacher", classId?: string, teacherId?: string, schoolName = "School timetable") {
+export function timetableLines(timetable: GeneratedTimetable, settings: TimetableSettings | null, sessionName: string, termName: string, mode: "master" | "class" | "teacher", classId?: string, teacherId?: string, schoolName = "School timetable", classes: { id: string; name: string }[] = []) {
   const entries = timetable.entries.filter(entry => mode === "master" || (mode === "class" ? entry.classGroupId === classId : entry.staffMemberId === teacherId));
   const lines = [`School: ${schoolName}`, `Session: ${sessionName}`, `Term: ${termName}`, `Active version: ${timetable.versionNumber}`, `Updated: ${formatGeneratedDate(timetable.generatedAtUtc)}`, ""];
   for (const { day, entries: dayEntries } of groupByDay(entries)) { lines.push(day); groupEntries(dayEntries).forEach(entry => lines.push(`${entry.academicLevelName} ${entry.classGroupName} | ${formatTime(entry.startTime)}-${formatTime(entry.endTime)} | ${entry.parallelDisplayName || entry.subjectName} | ${entry.parallelMembers?.map(member => `${member.subjectName} — ${member.staffName}`).join("; ") || entry.staffName}`)); getBlocksForDay(settings, day).forEach(block => lines.push(`[${block.name}] ${formatTime(block.startTime)}-${formatTime(block.endTime)}`)); lines.push(""); }
-  if (mode === "master") lines.push("Prepared By: ____________________", "Principal: ______________________", "Approved / Verified: ____________", "Date: ___________________________");
+  if (mode === "master") {
+    const missingClasses = classes.filter(item => !timetable.entries.some(entry => entry.classGroupId === item.id));
+    if (missingClasses.length) lines.push("Classes with no lessons scheduled:", ...missingClasses.map(item => item.name), "");
+    lines.push("Prepared By: ____________________", "Principal: ______________________", "Approved / Verified: ____________", "Date: ___________________________");
+  }
   return lines;
 }
 
-function exportTimetable(mode: "master" | "class" | "teacher", timetable: GeneratedTimetable, settings: TimetableSettings | null, sessionName: string, termName: string, classId?: string, teacherId?: string, schoolName = "School timetable") {
+function exportTimetable(mode: "master" | "class" | "teacher", timetable: GeneratedTimetable, settings: TimetableSettings | null, sessionName: string, termName: string, classId?: string, teacherId?: string, schoolName = "School timetable", classes: { id: string; name: string }[] = []) {
   const title = mode === "master" ? "Master School Timetable" : mode === "class" ? "Class Timetable" : "Teacher Timetable";
-  downloadTimetablePdf(`${mode}-timetable-v${timetable.versionNumber}.pdf`, title, timetableLines(timetable, settings, sessionName, termName, mode, classId, teacherId, schoolName), mode === "master" ? "a3-landscape" : "a4-landscape", schoolName);
+  downloadTimetablePdf(`${mode}-timetable-v${timetable.versionNumber}.pdf`, title, timetableLines(timetable, settings, sessionName, termName, mode, classId, teacherId, schoolName, classes), mode === "master" ? "a3-landscape" : "a4-landscape", schoolName);
 }
 
 function groupByDay(
