@@ -59,7 +59,7 @@ export function TeachingAssignmentsCard({
 
   const [subjectId, setSubjectId] =
     useState(
-      setup.subjects[0]?.id ?? ""
+      availableSubjects[0]?.id ?? ""
     );
 
   const [saving, setSaving] =
@@ -138,9 +138,9 @@ export function TeachingAssignmentsCard({
       return;
     }
 
-    if (!subjectId) {
+    if (!subjectId || !availableSubjects.some((subject) => subject.id === subjectId)) {
       setError(
-        "Select a subject."
+        "Select a subject available for this class."
       );
 
       return;
