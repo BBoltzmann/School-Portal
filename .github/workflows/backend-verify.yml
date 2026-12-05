@@ -139,19 +139,19 @@ jobs:
             exit 1
           fi
 
-      - name: Record blocked PostgreSQL timetable tests
+      - name: Verify timetable conflict safety (PostgreSQL)
+        env:
+          SCHOOL_AUTH_TEST_POSTGRES_CONNECTION: "Host=127.0.0.1;Port=5433;Database=postgres;Username=schoolplatform;Password=schoolplatform_dev_password"
+        run: dotnet test backend/tests/SchoolPlatform.IntegrationTests/SchoolPlatform.IntegrationTests.csproj --no-build -c Release -p:WarningLevel=0 --filter "FullyQualifiedName~ClassRegenerationAvoidsTimeOverlapWhenFixedPeriodsUseOlderStructure"
+
+      - name: Record remaining blocked PostgreSQL timetable tests
         run: |
           {
             echo "## Blocked PostgreSQL timetable tests (pre-existing, not run here)"
             echo ""
-            echo "PostgresTimetableTests are excluded from this verification run for two independent reasons:"
-            echo ""
-            echo "1. PostgresTimetableFixture.InitializeAsync asserts that the last eight migrations equal the"
-            echo "   hard-coded FeatureMigrations list, which ends at 20261005114119_AddSharedFinanceEnhancements."
-            echo "   The repository now has 20261030080000_AddTermAssessmentSchedule and"
-            echo "   20261030120000_AddStudentReportCorrections, so the assertion fails for every fixture test."
-            echo ""
-            echo "2. MigrationPreservesRowsAcrossAllThreeFeatureMigrations rolls the schema back to"
+            echo "The targeted class regeneration conflict test runs above. The rest of PostgresTimetableTests"
+            echo "remain excluded from this verification run; in particular,"
+            echo "MigrationPreservesRowsAcrossAllThreeFeatureMigrations rolls the schema back to"
             echo "   20260915182241_AddTeacherPortalInvitations, which requires rolling back"
             echo "   20261030120000_AddStudentReportCorrections. That migration's Down throws intentionally"
             echo "   (non-destructive), so the rollback cannot complete."
