@@ -193,6 +193,7 @@ export default async function TimetablePage({
         readiness={readiness}
         terms={terms}
         settings={setup.settings}
+        schoolClasses={setup.classes}
         schoolName={session?.tenantName ?? tenantDisplayName(tenantSlug)}
       />
 

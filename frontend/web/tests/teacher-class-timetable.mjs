@@ -22,7 +22,18 @@ test("one table per class retains all entries including duplicates in lesson ord
   assert.match(html, /Timetable for JSS 1/);
   assert.match(html, /Monday/);
 });
+test("assigned classes with no lessons stay visible without inventing a schedule", () => {
+  const classes = [{ id: "c1", name: "JSS 1" }, { id: "c3", name: "JSS 3" }, { id: "c4", name: "SS 1" }];
+  const groups = compiled.exports.groupLessonsByClass(input, classes);
+  assert.deepEqual(groups.map(group => group.name), ["JSS 1", "JSS 2", "JSS 3", "SS 1"]);
+  const html = renderToStaticMarkup(React.createElement(compiled.exports.ClassTimetables, { lessons: input, classes }));
+  assert.match(html, /JSS 3/);
+  assert.match(html, /SS 1/);
+  assert.equal((html.match(/No lessons scheduled for you/g) ?? []).length, 2);
+  assert.equal((html.match(/<table/g) ?? []).length, 2);
+});
+
 test("teacher timetable view uses the grouped tables", () => {
   const view = readFileSync(new URL("../src/components/teacher/teacher-portal-view.tsx", import.meta.url), "utf8");
-  assert.match(view, /<ClassTimetables lessons=\{data.timetable\} \/>/);
+  assert.match(view, /<ClassTimetables lessons=\{data.timetable\} classes=\{data.classes\} \/>/);
 });

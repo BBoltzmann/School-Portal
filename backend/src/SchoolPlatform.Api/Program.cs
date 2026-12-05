@@ -750,6 +750,7 @@ SchoolPlatform.Api.Endpoints.AdmissionEndpoints.MapAdmissionEndpoints(app);
 SchoolPlatform.Api.Endpoints.AdmissionDocumentEndpoints.MapAdmissionDocumentEndpoints(app);
 
 SchoolPlatform.Api.Endpoints.StaffEndpoints.MapStaffEndpoints(app);
+SchoolPlatform.Api.Endpoints.SchoolAdministratorEndpoints.MapSchoolAdministratorEndpoints(app);
 
 SchoolPlatform.Api.Endpoints.StaffAvailabilityEndpoints.MapStaffAvailabilityEndpoints(app);
 

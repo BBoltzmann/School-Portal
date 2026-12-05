@@ -232,9 +232,17 @@ public sealed class TimetableGenerationService
         {
             foreach (var fixedEntry in activeTimetable.Entries.Where(x => x.ClassGroupId != request.ClassGroupId))
             {
-                var slot = new TeachingSlot(fixedEntry.DayOfWeek, fixedEntry.PeriodNumber, fixedEntry.StartTime, fixedEntry.EndTime);
-                classBusy.Add(BusyKey(fixedEntry.ClassGroupId, slot));
-                teacherBusy.Add(BusyKey(fixedEntry.StaffMemberId, slot));
+                // The database also enforces uniqueness by period number, so
+                // reserve the old number even if it no longer means the same time.
+                var oldSlot = new TeachingSlot(fixedEntry.DayOfWeek, fixedEntry.PeriodNumber, fixedEntry.StartTime, fixedEntry.EndTime);
+                teacherBusy.Add(BusyKey(fixedEntry.StaffMemberId, oldSlot));
+                classBusy.Add(BusyKey(fixedEntry.ClassGroupId, oldSlot));
+                // Block every current slot overlapping the fixed lesson as well.
+                foreach (var slot in slots.Where(x => x.DayOfWeek == fixedEntry.DayOfWeek && x.StartTime < fixedEntry.EndTime && fixedEntry.StartTime < x.EndTime))
+                {
+                    classBusy.Add(BusyKey(fixedEntry.ClassGroupId, slot));
+                    teacherBusy.Add(BusyKey(fixedEntry.StaffMemberId, slot));
+                }
             }
         }
 
