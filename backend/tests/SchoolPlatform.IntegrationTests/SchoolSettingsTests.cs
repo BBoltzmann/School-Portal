@@ -61,6 +61,19 @@ public sealed class SchoolSettingsTests
         db.ChangeTracker.Clear();
         Assert.True(await db.AuditLogs.AnyAsync(x => x.TenantId == school.Id && x.Action == "school.profile.updated"));
         Assert.True(await db.AuditLogs.AnyAsync(x => x.TenantId == school.Id && x.Action == "school.student_roster.exported"));
+
+        // A still-valid token must not bypass a subsequently revoked administrator role.
+        await SignIn(client, AuthenticationFactory.AdminEmail, AuthenticationFactory.OldPassword, "antioch-college");
+        var assignment = await (from membershipRow in db.TenantMemberships
+                                join account in db.Users on membershipRow.UserId equals account.Id
+                                join roleAssignment in db.MembershipRoles on membershipRow.Id equals roleAssignment.MembershipId
+                                join assignedRole in db.Roles on roleAssignment.RoleId equals assignedRole.Id
+                                where membershipRow.TenantId == school.Id && account.Email == AuthenticationFactory.AdminEmail && assignedRole.Name == "Administrator"
+                                select roleAssignment).SingleAsync();
+        db.MembershipRoles.Remove(assignment);
+        await db.SaveChangesAsync();
+        Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync("/api/school-settings/profile")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync("/api/school-settings/exports/student-roster")).StatusCode);
     }
 
     private static async Task SignIn(HttpClient client, string email, string password, string slug)
