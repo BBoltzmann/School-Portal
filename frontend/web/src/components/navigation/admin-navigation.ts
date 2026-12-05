@@ -115,6 +115,11 @@ export const adminNavigation = [
     label: "SETTINGS",
     items: [
       {
+        title: "Administrators",
+        href: "administrators",
+        icon: Users,
+      },
+      {
         title: "Settings",
         href: "settings",
         icon: Settings,

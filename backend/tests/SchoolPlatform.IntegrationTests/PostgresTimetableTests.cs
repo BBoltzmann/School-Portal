@@ -400,6 +400,26 @@ public sealed class PostgresTimetableTests
         await AssertActive(f, next.Id, 2);
     }
 
+    [PostgresTimetableFact]
+    public async Task ClassRegenerationAvoidsTimeOverlapWhenFixedPeriodsUseOlderStructure()
+    {
+        await using var f = new PostgresTimetableFixture();
+        await f.InitializeAsync();
+        var first = await f.GenerateAsync();
+        var fixedEntry = first.Entries.First(x => x.ClassGroupId == f.OtherClassId);
+        var shiftedStart = fixedEntry.StartTime.AddMinutes(30);
+        var shiftedEnd = fixedEntry.EndTime.AddMinutes(30);
+        await using (var db = f.Open())
+            await db.Database.ExecuteSqlInterpolatedAsync($"UPDATE generated_timetable_entries SET \"StartTime\"={shiftedStart}, \"EndTime\"={shiftedEnd} WHERE \"Id\"={fixedEntry.Id}");
+
+        var next = await f.GenerateAsync(f.ClassId);
+        var preserved = next.Entries.Single(x => x.ClassGroupId == f.OtherClassId && x.SubjectId == fixedEntry.SubjectId && x.DayOfWeek == fixedEntry.DayOfWeek && x.PeriodNumber == fixedEntry.PeriodNumber);
+        Assert.Equal(shiftedStart, preserved.StartTime);
+        Assert.Equal(shiftedEnd, preserved.EndTime);
+        foreach (var lesson in next.Entries.Where(x => x.ClassGroupId == f.ClassId && x.StaffMemberId == fixedEntry.StaffMemberId && x.DayOfWeek == fixedEntry.DayOfWeek))
+            Assert.True(lesson.EndTime <= shiftedStart || shiftedEnd <= lesson.StartTime);
+    }
+
     [PostgresTimetableFact] public Task ClassRegenerationPreservesOtherClasses() => AssertClassRegeneration(0);
     [PostgresTimetableFact] public Task ParallelClassRegenerationPreservesOtherClasses() => AssertClassRegeneration(3);
     private static async Task AssertClassRegeneration(int members)
