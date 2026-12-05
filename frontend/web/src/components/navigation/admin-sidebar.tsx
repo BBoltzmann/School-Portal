@@ -6,6 +6,7 @@ import { ChevronRight } from "lucide-react";
 
 import { adminNavigation } from "./admin-navigation";
 import { teacherNavigation } from "./teacher-navigation";
+import { hasAdministratorRole } from "@/lib/portal-routes";
 
 type AdminSidebarProps = {
   tenantSlug: string;
@@ -19,10 +20,15 @@ export function SidebarNavigation({
   onNavigate,
 }: AdminSidebarProps & { onNavigate?: () => void }) {
   const pathname = usePathname();
+  const isTeacher = roles.includes("Teacher");
+  const isAdministrator = hasAdministratorRole(roles);
+  const navigation = isAdministrator
+    ? [...adminNavigation, ...(isTeacher ? teacherNavigation.filter(group => group.label !== "MAIN") : [])]
+    : isTeacher ? teacherNavigation : adminNavigation;
 
   return (
       <nav aria-label="School portal" className="space-y-6 px-4 py-6">
-        {(roles.includes("Teacher") ? teacherNavigation : adminNavigation).map((group) => (
+        {navigation.map((group) => (
           <section key={group.label}>
             <div className="mb-2 px-3 text-[11px] font-bold tracking-wider text-tenant-primary">
               {group.label}

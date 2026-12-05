@@ -21,6 +21,14 @@ test("school destination depends on authenticated roles, not login link", () => 
   assert.equal(schoolHomeForRoles("antioch-college", []), null);
 });
 
+test("an administrator with a teacher role keeps admin dashboard and both navigation areas", () => {
+  const nav = read("components/navigation/admin-sidebar.tsx");
+  const dashboard = read("app/app/[tenantSlug]/(portal)/dashboard/page.tsx");
+  assert.match(nav, /hasAdministratorRole\(roles\)/);
+  assert.match(nav, /adminNavigation, \.\.\.\(isTeacher \? teacherNavigation/);
+  assert.match(dashboard, /session\?\.roles\.includes\("Teacher"\) && !hasAdministratorRole\(session.roles\)/);
+});
+
 test("login entry never hijacks the requested portal due to existing teacher session", () => {
   const login = read("components/auth/school-portal-login.tsx");
   assert.doesNotMatch(login, /getSessionContext|redirect\(/);

@@ -13,10 +13,13 @@ public sealed class TeacherPortalService(SchoolPlatformDbContext database, ITena
         var userId = currentUser.UserId;
         var staff = await database.StaffMembers.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == tenantId && x.UserId == userId && x.IsActive && x.IsTeachingStaff, cancellationToken);
         if (staff is null) return null;
-        var assignments = await database.TeachingAssignments.AsNoTracking().Where(x => x.TenantId == tenantId && x.StaffMemberId == staff.Id && x.IsActive && x.ClassGroup.IsActive && x.Subject.IsActive).Select(x => new { x.ClassGroupId, ClassName = x.ClassGroup.Name, LevelName = x.ClassGroup.AcademicLevel.Name, x.SubjectId, SubjectName = x.Subject.Name, SubjectCode = x.Subject.Code }).ToListAsync(cancellationToken);
-        var classIds = assignments.Select(x => x.ClassGroupId).Distinct().ToArray();
-        var studentRows = await database.StudentEnrollments.AsNoTracking().Where(x => x.TenantId == tenantId && x.IsActive && x.IsCurrent && classIds.Contains(x.ClassGroupId) && x.Student.IsActive).Select(x => new { x.StudentId, x.ClassGroupId, AdmissionNumber = x.Student.AdmissionNumber, Name = x.Student.MiddleName == null ? x.Student.FirstName + " " + x.Student.LastName : x.Student.FirstName + " " + x.Student.MiddleName + " " + x.Student.LastName, ClassName = x.ClassGroup.Name }).ToListAsync(cancellationToken);
         var session = await database.AcademicSessions.AsNoTracking().Where(x => x.TenantId == tenantId && x.IsActive && x.IsCurrent).OrderByDescending(x => x.StartDate).Select(x => new { x.Id, x.Name, x.StartDate, x.EndDate }).FirstOrDefaultAsync(cancellationToken);
+        // Teaching assignments and enrollments are session-specific. Historical
+        // assignments must not introduce old classes or students into the portal.
+        Guid? sessionId = session?.Id;
+        var assignments = await database.TeachingAssignments.AsNoTracking().Where(x => x.TenantId == tenantId && x.AcademicSessionId == sessionId && x.StaffMemberId == staff.Id && x.IsActive && x.ClassGroup.IsActive && x.ClassGroup.AcademicLevel.IsActive && x.Subject.IsActive).Select(x => new { x.ClassGroupId, ClassName = x.ClassGroup.Name, LevelName = x.ClassGroup.AcademicLevel.Name, x.SubjectId, SubjectName = x.Subject.Name, SubjectCode = x.Subject.Code }).ToListAsync(cancellationToken);
+        var classIds = assignments.Select(x => x.ClassGroupId).Distinct().ToArray();
+        var studentRows = await database.StudentEnrollments.AsNoTracking().Where(x => x.TenantId == tenantId && x.AcademicSessionId == sessionId && x.IsActive && x.IsCurrent && classIds.Contains(x.ClassGroupId) && x.Student.IsActive).Select(x => new { x.StudentId, x.ClassGroupId, AdmissionNumber = x.Student.AdmissionNumber, Name = x.Student.MiddleName == null ? x.Student.FirstName + " " + x.Student.LastName : x.Student.FirstName + " " + x.Student.MiddleName + " " + x.Student.LastName, ClassName = x.ClassGroup.Name }).Distinct().ToListAsync(cancellationToken);
         var term = session is null ? null : await database.AcademicTerms.AsNoTracking().Where(x => x.TenantId == tenantId && x.AcademicSessionId == session.Id && x.IsActive).Where(x => DateOnly.FromDateTime(DateTime.UtcNow) >= x.StartDate && DateOnly.FromDateTime(DateTime.UtcNow) <= x.EndDate).SingleOrDefaultAsync(cancellationToken);
         var timetable = session is null || term is null ? new List<TeacherTimetableEntryResult>() : await GetTimetableAsync(tenantId, staff.Id, null, session.Id, term.Id, cancellationToken);
         var classes = assignments.GroupBy(x => new { x.ClassGroupId, x.ClassName, x.LevelName }).Select(g => new TeacherClassResult(g.Key.ClassGroupId, g.Key.ClassName, g.Key.LevelName, studentRows.Count(s => s.ClassGroupId == g.Key.ClassGroupId), g.Select(x => x.SubjectName).Distinct().OrderBy(x => x).ToList())).OrderBy(x => x.Name).ToList();
@@ -30,8 +33,8 @@ public sealed class TeacherPortalService(SchoolPlatformDbContext database, ITena
         var tenantId = tenantContext.TenantId;
         var userId = currentUser.UserId;
         var staffId = await database.StaffMembers.Where(x => x.TenantId == tenantId && x.UserId == userId && x.IsActive && x.IsTeachingStaff).Select(x => (Guid?)x.Id).SingleOrDefaultAsync(cancellationToken) ?? throw new InvalidOperationException("Teacher profile was not found.");
-        if (!await database.TeachingAssignments.AnyAsync(x => x.TenantId == tenantId && x.StaffMemberId == staffId && x.ClassGroupId == classGroupId && x.IsActive, cancellationToken)) throw new UnauthorizedAccessException("You do not teach this class.");
-        var session = await database.AcademicSessions.Where(x => x.TenantId == tenantId && x.IsCurrent && x.IsActive).Select(x => x.Id).FirstOrDefaultAsync(cancellationToken);
+        var session = await database.AcademicSessions.Where(x => x.TenantId == tenantId && x.IsCurrent && x.IsActive).OrderByDescending(x => x.StartDate).Select(x => x.Id).FirstOrDefaultAsync(cancellationToken);
+        if (session == Guid.Empty || !await database.TeachingAssignments.AnyAsync(x => x.TenantId == tenantId && x.AcademicSessionId == session && x.StaffMemberId == staffId && x.ClassGroupId == classGroupId && x.IsActive && x.ClassGroup.IsActive && x.ClassGroup.AcademicLevel.IsActive && x.Subject.IsActive, cancellationToken)) throw new UnauthorizedAccessException("You do not teach this class in the current session.");
         return await GetTimetableAsync(tenantId, null, classGroupId, session, null, cancellationToken);
     }
 

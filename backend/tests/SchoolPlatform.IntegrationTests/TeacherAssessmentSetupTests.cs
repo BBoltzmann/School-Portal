@@ -8,6 +8,7 @@ using SchoolPlatform.Application.Authentication;
 using SchoolPlatform.Application.Platform;
 using SchoolPlatform.Domain.Academics;
 using SchoolPlatform.Domain.Staff;
+using SchoolPlatform.Domain.Students;
 using SchoolPlatform.Infrastructure.Persistence;
 
 namespace SchoolPlatform.IntegrationTests;
@@ -56,6 +57,48 @@ public sealed class TeacherAssessmentSetupTests
         using var otherSetup = JsonDocument.Parse(await client.GetStringAsync("/api/assessments/setup"));
         Assert.DoesNotContain(otherSetup.RootElement.GetProperty("classes").EnumerateArray(), item => item.GetProperty("id").GetGuid() == classId);
         Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync($"/api/assessments?academicTermId={termId}&classGroupId={classId}&subjectId={mathId}")).StatusCode);
+    }
+
+    [Fact]
+    public async Task TeacherPortalUsesOnlyCurrentSessionAssignmentsAndEnrollments()
+    {
+        using var factory = new AuthenticationFactory();
+        using var client = await factory.InitializeAsync(seed: false);
+        Guid staffId, currentClassId, oldClassId;
+        using (var scope = factory.Services.CreateScope())
+        {
+            var bootstrap = scope.ServiceProvider.GetRequiredService<ISchoolBootstrapService>();
+            await bootstrap.BootstrapAsync(new BootstrapSchoolRequest("Example School", "example-school", "Main", "admin@example.test", "Alex", "Admin", "Local-admin-password-123"));
+            var db = scope.ServiceProvider.GetRequiredService<SchoolPlatformDbContext>();
+            var tenantId = await db.Tenants.Select(x => x.Id).SingleAsync();
+            var campusId = await db.Campuses.Select(x => x.Id).SingleAsync();
+            var current = new AcademicSession(tenantId, "Current", new DateOnly(2025, 1, 1), new DateOnly(2030, 12, 31), true);
+            var old = new AcademicSession(tenantId, "Old", new DateOnly(2023, 1, 1), new DateOnly(2023, 12, 31));
+            var level = new AcademicLevel(tenantId, "Junior", "Secondary", 1);
+            var currentClass = new ClassGroup(tenantId, campusId, level.Id, "JSS 1");
+            var oldClass = new ClassGroup(tenantId, campusId, level.Id, "JSS 2");
+            var math = new Subject(tenantId, "Mathematics", "MATH", "Core");
+            var teacher = new StaffMember(tenantId, "T001", "Ada", null, "Teacher", "Female", null, "teacher@example.test", "08000000000", null, new DateOnly(2025, 1, 1), "Teacher", null, "Full-Time", true);
+            var currentStudent = new Student(tenantId, "CUR001", "Current", null, "Student", new DateOnly(2010, 1, 1), "Female", new DateOnly(2025, 1, 1), null, null);
+            var oldStudent = new Student(tenantId, "OLD001", "Old", null, "Student", new DateOnly(2010, 1, 1), "Female", new DateOnly(2023, 1, 1), null, null);
+            db.AddRange(current, old, level, currentClass, oldClass, math, teacher, currentStudent, oldStudent);
+            db.TeachingAssignments.AddRange(new TeachingAssignment(tenantId, teacher.Id, current.Id, currentClass.Id, math.Id), new TeachingAssignment(tenantId, teacher.Id, old.Id, oldClass.Id, math.Id));
+            db.StudentEnrollments.AddRange(new StudentEnrollment(tenantId, currentStudent.Id, current.Id, level.Id, currentClass.Id, new DateOnly(2025, 1, 1), true), new StudentEnrollment(tenantId, oldStudent.Id, old.Id, level.Id, currentClass.Id, new DateOnly(2023, 1, 1), true));
+            await db.SaveChangesAsync();
+            staffId = teacher.Id; currentClassId = currentClass.Id; oldClassId = oldClass.Id;
+        }
+        var admin = await LoginAsync(client, "admin@example.test", "Local-admin-password-123");
+        await ActivateTeacherAsync(client, admin, staffId, "teacher@example.test");
+        var token = await LoginAsync(client, "teacher@example.test", "Local-teacher-password-123");
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        using var portal = JsonDocument.Parse(await client.GetStringAsync("/api/me/teacher-portal"));
+        var classes = portal.RootElement.GetProperty("classes").EnumerateArray().ToArray();
+        var subjects = portal.RootElement.GetProperty("subjects").EnumerateArray().ToArray();
+        var students = portal.RootElement.GetProperty("students").EnumerateArray().ToArray();
+        Assert.Single(classes); Assert.Equal(currentClassId, classes[0].GetProperty("id").GetGuid());
+        Assert.Single(subjects); Assert.Equal(1, subjects[0].GetProperty("studentCount").GetInt32());
+        Assert.Single(students); Assert.Equal("CUR001", students[0].GetProperty("admissionNumber").GetString());
+        Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync($"/api/me/classes/{oldClassId}/timetable")).StatusCode);
     }
 
     private static async Task<string> LoginAsync(HttpClient client, string email, string password)
