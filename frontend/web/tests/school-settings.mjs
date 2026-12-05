@@ -34,6 +34,8 @@ test("roster export forwards auth denial and serves private attachment only on s
 
 test("settings communicate export scope and do not claim verified backups", () => {
   const backup = read("app/app/[tenantSlug]/(portal)/settings/backups/page.tsx");
+  assert.match(backup, /Free does not include automatic daily database backups/);
+  assert.match(backup, /manual database dumps/);
   assert.match(backup, /not verified by this page/);
   assert.match(backup, /partial data export, not a database backup/);
   assert.match(backup, /personal information/);
