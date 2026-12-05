@@ -13,7 +13,7 @@ export function groupStudentsByClass(students: Student[]) {
     group.students.push(student);
     groups.set(student.classGroupId, group);
   }
-  return [...groups.values()].sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id))
+  return [...groups.values()].sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }) || a.id.localeCompare(b.id))
     .map(group => ({ ...group, students: group.students.sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id)) }));
 }
 

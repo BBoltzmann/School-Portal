@@ -47,7 +47,7 @@ test('teacher My Students links to the shared report preview with class access e
   const home = read('frontend/web/src/app/app/[tenantSlug]/(portal)/teacher/page.tsx');
   const teacher = read('frontend/web/src/app/app/[tenantSlug]/(portal)/teacher/students/[studentId]/reports/page.tsx');
   const admin = read('frontend/web/src/app/app/[tenantSlug]/(portal)/students/[id]/reports/page.tsx');
-  assert.match(view, /teacher\/students\/\$\{item\.id\}\/reports/);
+  assert.match(view, /teacher\/students\/\$\{encodeURIComponent\(item\.id\)\}\/reports/);
   assert.match(view, /Report Card/);
   assert.match(section, /tenantSlug=\{tenantSlug\}/);
   assert.match(home, /tenantSlug=\{tenantSlug\}/);

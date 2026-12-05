@@ -19,7 +19,8 @@ test("desktop and mobile share the same permission-aware navigation", () => {
   const shell = source("components/layout/admin-shell.tsx");
   const teacher = source("components/navigation/teacher-navigation.ts");
   assert.match(nav, /export function SidebarNavigation/);
-  assert.match(nav, /roles\.includes\("Teacher"\) \? teacherNavigation : adminNavigation/);
+  assert.match(nav, /isAdministrator[\s\S]*adminNavigation[\s\S]*isTeacher[\s\S]*teacherNavigation/);
+  assert.match(nav, /isTeacher \? teacherNavigation : adminNavigation/);
   assert.match(nav, /<SidebarNavigation tenantSlug=\{tenantSlug\} roles=\{roles\}/);
   assert.match(shell, /<AdminHeader[\s\S]*?roles=\{roles\}/);
   assert.match(teacher, /My Assessments/);

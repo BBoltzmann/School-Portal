@@ -50,6 +50,11 @@ export const adminNavigation = [
         icon: BookOpen,
       },
       {
+        title: "School Subjects",
+        href: "school-subjects",
+        icon: BookOpen,
+      },
+      {
         title: "Timetable",
         href: "timetable",
         icon: CalendarClock,

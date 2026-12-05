@@ -23,6 +23,8 @@ test("subject cards pass both identifiers and the page passes the selected pair 
   const view = readFileSync(new URL("../src/components/teacher/teacher-portal-view.tsx", import.meta.url), "utf8");
   const page = readFileSync(new URL("../src/app/app/[tenantSlug]/(portal)/teacher/[section]/page.tsx", import.meta.url), "utf8");
   assert.match(view, /new URLSearchParams\(\{ classGroupId: item.classGroupId, subjectId: item.subjectId \}\)/);
+  assert.match(page, /const assigned = portal\.subjects\.map/);
+  assert.match(page, /setup\.subjects\.push\(\{ id: subject\.subjectId, name: subject\.subjectName \}\)/);
   assert.match(page, /resolveTeacherAssessmentSelection\(await searchParams, assigned, setup\)/);
   assert.match(page, /initialSelection=\{initialSelection\}/);
 });
