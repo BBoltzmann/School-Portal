@@ -144,6 +144,11 @@ jobs:
           SCHOOL_AUTH_TEST_POSTGRES_CONNECTION: "Host=127.0.0.1;Port=5433;Database=postgres;Username=schoolplatform;Password=schoolplatform_dev_password"
         run: dotnet test backend/tests/SchoolPlatform.IntegrationTests/SchoolPlatform.IntegrationTests.csproj --no-build -c Release -p:WarningLevel=0 --filter "FullyQualifiedName~SchoolAdministratorTests"
 
+      - name: Verify school settings and export isolation (PostgreSQL)
+        env:
+          SCHOOL_AUTH_TEST_POSTGRES_CONNECTION: "Host=127.0.0.1;Port=5433;Database=postgres;Username=schoolplatform;Password=schoolplatform_dev_password"
+        run: dotnet test backend/tests/SchoolPlatform.IntegrationTests/SchoolPlatform.IntegrationTests.csproj --no-build -c Release -p:WarningLevel=0 --filter "FullyQualifiedName~SchoolSettingsTests"
+
       - name: Verify timetable conflict safety (PostgreSQL)
         env:
           SCHOOL_AUTH_TEST_POSTGRES_CONNECTION: "Host=127.0.0.1;Port=5433;Database=postgres;Username=schoolplatform;Password=schoolplatform_dev_password"
